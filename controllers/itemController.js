@@ -77,3 +77,61 @@ exports.createItem = async (req, res) => {
         handleMongooseError(error, res, 'Item', req.body);
     }
 };
+
+// @desc    Update an item for the current company
+// @route   PUT /api/items/:id
+// @access  Private
+exports.updateItem = async (req, res) => {
+    try {
+        const { company_code } = req.user;
+        const { id } = req.params;
+        const updatedItem = await Item.findOneAndUpdate(
+            { _id: id, company_code },
+            req.body,
+            { new: true, runValidators: true }
+        );
+        if (!updatedItem) {
+            return res.status(404).json({ message: 'Item not found' });
+        }
+        res.status(200).json({ message: 'Item updated successfully', item: updatedItem });
+    } catch (error) {
+        handleMongooseError(error, res, 'Item', req.body);
+    }
+};
+
+// @desc    Save or update an item
+// @route   POST /api/items/save
+// @access  Private
+exports.saveItem = async (req, res) => {
+    try {
+        const { _id, ...itemData } = req.body;
+        const { company_code } = req.user;
+        let savedItem;
+
+        if (_id) {
+            // If an _id is provided, update the existing item.
+            savedItem = await Item.findOneAndUpdate(
+                { _id, company_code },
+                { ...itemData, company_code },
+                { new: true, runValidators: true, upsert: true }
+            );
+        } else {
+            // If no _id, create a new item.
+            const newItem = new Item({ ...itemData, company_code });
+            savedItem = await newItem.save();
+        }
+
+        const isSaveAndNew = req.query.mode === 'save_and_new';
+        const status = _id ? 200 : (isSaveAndNew ? 202 : 201);
+        const message = _id ? 'Item updated successfully' : (isSaveAndNew ? 'Item successfully created. Ready for new entry.' : 'Item successfully saved.');
+
+        res.status(status).json({
+            message,
+            item: savedItem,
+            mode: isSaveAndNew ? 'save_and_new' : 'save'
+        });
+
+    } catch (error) {
+        handleMongooseError(error, res, 'Item', req.body);
+    }
+};
